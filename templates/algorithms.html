@@ -1,0 +1,274 @@
+{% extends "base.html" %}
+
+{% block title %}Discrete Mathematics Algorithms Lab | AI Data Lineage{% endblock %}
+
+{% block content %}
+<div class="row g-3 mb-4 align-items-center">
+    <div class="col-md-7">
+        <h2 class="text-white fw-bold mb-1">Discrete Mathematics Algorithms Lab</h2>
+        <p class="text-secondary mb-0">
+            Interactive playground for manual algorithm implementations: Warshall's transitive closure, Kahn's topological sort, 3-color cycle detection, relation properties, and set operations.
+        </p>
+    </div>
+    <div class="col-md-5 text-md-end">
+        <span class="badge bg-info-subtle text-info border border-info-subtle px-3 py-2 font-mono">
+            G = (V, E) &bull; Manual Implementations
+        </span>
+    </div>
+</div>
+
+<!-- Algorithm Tabs Navigation -->
+<ul class="nav nav-pills mb-4 gap-2" id="algoTabs" role="tablist">
+    <li class="nav-item" role="presentation">
+        <button class="nav-link active" id="warshall-tab" data-bs-toggle="pill" data-bs-target="#tabWarshall" type="button" role="tab">
+            <i class="fa-solid fa-table-cells me-1"></i> Warshall &amp; Transitive Closure
+        </button>
+    </li>
+    <li class="nav-item" role="presentation">
+        <button class="nav-link" id="toposort-tab" data-bs-toggle="pill" data-bs-target="#tabTopoSort" type="button" role="tab">
+            <i class="fa-solid fa-arrow-down-1-9 me-1"></i> Kahn's Topological Sort
+        </button>
+    </li>
+    <li class="nav-item" role="presentation">
+        <button class="nav-link" id="cycles-tab" data-bs-toggle="pill" data-bs-target="#tabCycles" type="button" role="tab">
+            <i class="fa-solid fa-arrows-rotate me-1"></i> Cycle Detection
+        </button>
+    </li>
+    <li class="nav-item" role="presentation">
+        <button class="nav-link" id="relations-tab" data-bs-toggle="pill" data-bs-target="#tabRelations" type="button" role="tab">
+            <i class="fa-solid fa-scale-balanced me-1"></i> Relation Properties (R)
+        </button>
+    </li>
+    <li class="nav-item" role="presentation">
+        <button class="nav-link" id="sets-tab" data-bs-toggle="pill" data-bs-target="#tabSets" type="button" role="tab">
+            <i class="fa-solid fa-layer-group me-1"></i> Set Operations
+        </button>
+    </li>
+</ul>
+
+<!-- Tab Content Panels -->
+<div class="tab-content" id="algoTabsContent">
+
+    <!-- =====================================================================
+         TAB 1: WARSHALL'S ALGORITHM & TRANSITIVE CLOSURE
+         ===================================================================== -->
+    <div class="tab-pane fade show active" id="tabWarshall" role="tabpanel">
+        <div class="glass-card p-4 mb-4">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 border-bottom border-secondary-subtle pb-3">
+                <div>
+                    <h5 class="text-white fw-bold mb-1">Warshall's Algorithm &amp; Transitive Closure Matrix (R*)</h5>
+                    <div class="text-secondary small">Computes the Boolean reachability matrix across all pipeline components via intermediate path chaining.</div>
+                </div>
+                <button class="btn btn-primary-gradient" onclick="loadWarshallAlgorithm()">
+                    <i class="fa-solid fa-play me-1"></i> Run Warshall Algorithm
+                </button>
+            </div>
+
+            <!-- Mathematical Explanation Callout -->
+            <div class="dm-callout mb-4">
+                <div class="fw-bold text-white mb-1"><i class="fa-solid fa-calculator me-1"></i> Dynamic Programming Principle:</div>
+                <p class="small text-secondary mb-2">
+                    Let <span class="font-mono text-white">W^(0)</span> be the initial Boolean adjacency matrix where <span class="font-mono text-info">W^(0)[i][j] = 1</span> iff a direct edge <span class="font-mono text-info">(v_i, v_j) &isin; E</span> exists.
+                    At iteration <span class="font-mono text-white">k</span>, Warshall's recurrence relation is:
+                </p>
+                <div class="font-mono small p-2 rounded bg-dark border border-secondary-subtle text-info mb-2">
+                    W^(k)[i][j] = W^(k-1)[i][j] &or; (W^(k-1)[i][k] &and; W^(k-1)[k][j])
+                </div>
+                <div class="small text-secondary">
+                    Interpretation: Vertex <span class="font-mono text-white">v_i</span> can reach <span class="font-mono text-white">v_j</span> if it could already reach <span class="font-mono text-white">v_j</span>, OR if <span class="font-mono text-white">v_i</span> can reach intermediate vertex <span class="font-mono text-white">v_k</span> AND <span class="font-mono text-white">v_k</span> can reach <span class="font-mono text-white">v_j</span>.
+                </div>
+            </div>
+
+            <!-- Side-by-Side Matrices: Initial W^(0) vs Final W^(n) -->
+            <div class="row g-4 mb-4">
+                <div class="col-lg-6">
+                    <div class="p-3 rounded bg-dark border border-secondary-subtle h-100">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <h6 class="text-info fw-bold mb-0">Original Adjacency Matrix W^(0)</h6>
+                            <span class="badge bg-secondary" style="font-size: 0.7rem;">Direct Edges</span>
+                        </div>
+                        <div class="table-responsive" style="max-height: 380px; overflow: auto;">
+                            <div id="initialMatrixContainer" class="text-muted small text-center py-4">Click 'Run Warshall Algorithm' to load matrix.</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-lg-6">
+                    <div class="p-3 rounded bg-dark border border-secondary-subtle h-100">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <h6 class="text-success fw-bold mb-0">Transitive Closure Matrix W^(n) = R*</h6>
+                            <span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size: 0.7rem;">Full Reachability</span>
+                        </div>
+                        <div class="table-responsive" style="max-height: 380px; overflow: auto;">
+                            <div id="closureMatrixContainer" class="text-muted small text-center py-4">Click 'Run Warshall Algorithm' to load matrix.</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Newly Discovered Indirect Dependencies -->
+            <div class="mb-4">
+                <h6 class="text-white fw-bold mb-2">
+                    <i class="fa-solid fa-wand-magic-sparkles text-warning me-1"></i> Newly Discovered Transitive (Indirect) Dependencies
+                </h6>
+                <div id="warshallNewEdgesContainer" class="d-flex flex-wrap gap-2">
+                    <div class="text-muted small">Run algorithm to detect indirect paths.</div>
+                </div>
+            </div>
+
+            <!-- Intermediate Step Accordion -->
+            <div>
+                <h6 class="text-white fw-bold mb-2">
+                    <i class="fa-solid fa-forward-step text-info me-1"></i> Intermediate Step Trace (W^(1) to W^(n))
+                </h6>
+                <div class="accordion accordion-flush" id="warshallStepsAccordion">
+                    <!-- Populated via JS -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- =====================================================================
+         TAB 2: KAHN'S TOPOLOGICAL SORTING
+         ===================================================================== -->
+    <div class="tab-pane fade" id="tabTopoSort" role="tabpanel">
+        <div class="glass-card p-4">
+            <div class="d-flex justify-content-between align-items-center mb-3 border-bottom border-secondary-subtle pb-3">
+                <div>
+                    <h5 class="text-white fw-bold mb-1">Topological Sorting (Kahn's Algorithm)</h5>
+                    <div class="text-secondary small">Finds a valid linear stage execution sequence respecting all prerequisite constraints.</div>
+                </div>
+                <button class="btn btn-primary-gradient" onclick="loadTopologicalSort()">
+                    <i class="fa-solid fa-play me-1"></i> Compute Pipeline Order
+                </button>
+            </div>
+
+            <div id="topoSortResultBox" class="mb-4">
+                <div class="text-center py-4 text-muted">
+                    Click 'Compute Pipeline Order' to execute Kahn's algorithm.
+                </div>
+            </div>
+
+            <!-- Step Trace Box -->
+            <div>
+                <h6 class="text-white fw-bold mb-2">Algorithm Execution Steps</h6>
+                <div id="topoStepsContainer" class="d-flex flex-column gap-2">
+                    <!-- Populated via JS -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- =====================================================================
+         TAB 3: CYCLE DETECTION
+         ===================================================================== -->
+    <div class="tab-pane fade" id="tabCycles" role="tabpanel">
+        <div class="glass-card p-4">
+            <div class="d-flex justify-content-between align-items-center mb-3 border-bottom border-secondary-subtle pb-3">
+                <div>
+                    <h5 class="text-white fw-bold mb-1">Directed Graph Cycle Detection (3-Color DFS)</h5>
+                    <div class="text-secondary small">Identifies circular dependencies (WHITE = Unvisited, GRAY = Active recursion stack, BLACK = Finished).</div>
+                </div>
+                <button class="btn btn-primary-gradient" onclick="loadCycleDetection()">
+                    <i class="fa-solid fa-rotate me-1"></i> Detect Cycles
+                </button>
+            </div>
+
+            <div id="cycleResultBox" class="mb-4">
+                <div class="text-center py-4 text-muted">
+                    Click 'Detect Cycles' to run 3-Color DFS cycle analysis.
+                </div>
+            </div>
+
+            <!-- Pipeline Problem Explanation -->
+            <div class="dm-callout">
+                <h6 class="text-white fw-bold mb-1"><i class="fa-solid fa-triangle-exclamation text-warning me-1"></i> Why Cycles Break Data &amp; ML Pipelines:</h6>
+                <p class="small text-secondary mb-0">
+                    A data pipeline represents a flow of tensors and schema transformations. If a cycle exists (e.g. A &rarr; B &rarr; C &rarr; A), stage A cannot execute until C completes, but C cannot execute until B completes, and B cannot execute until A completes. This creates a circular dependency deadlock, preventing workflow orchestrators (like Airflow, Kubeflow, or manual runners) from deriving an execution order.
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <!-- =====================================================================
+         TAB 4: RELATION PROPERTIES (R)
+         ===================================================================== -->
+    <div class="tab-pane fade" id="tabRelations" role="tabpanel">
+        <div class="glass-card p-4">
+            <div class="d-flex justify-content-between align-items-center mb-3 border-bottom border-secondary-subtle pb-3">
+                <div>
+                    <h5 class="text-white fw-bold mb-1">Binary Relation Properties of Dependency Relation R</h5>
+                    <div class="text-secondary small">Formal evaluation of R &sube; V &times; V where (A, B) &isin; R means "B directly depends on A".</div>
+                </div>
+                <button class="btn btn-primary-gradient" onclick="loadRelationAnalysis()">
+                    <i class="fa-solid fa-magnifying-glass me-1"></i> Evaluate Relation R
+                </button>
+            </div>
+
+            <div id="relationSummaryBox" class="mb-3"></div>
+
+            <div class="table-responsive mb-4">
+                <table class="custom-table">
+                    <thead>
+                        <tr>
+                            <th style="width: 140px;">Property</th>
+                            <th style="width: 220px;">Mathematical Formula</th>
+                            <th style="width: 120px;">Status</th>
+                            <th>Mathematical Proof / Counterexample</th>
+                        </tr>
+                    </thead>
+                    <tbody id="relationPropertiesTableBody">
+                        <tr>
+                            <td colspan="4" class="text-center py-4 text-muted">Click 'Evaluate Relation R' to analyze properties.</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="alert alert-info bg-info-subtle border-info text-info-emphasis mb-0">
+                <h6 class="alert-heading fw-bold mb-1"><i class="fa-solid fa-circle-info me-1"></i> Viva Important Note:</h6>
+                <p class="small mb-0">
+                    The dependency relation R is <strong>NOT an equivalence relation</strong>. An equivalence relation requires Reflexivity, Symmetry, and Transitivity. Because R is strictly Irreflexive, Asymmetric, and Non-Transitive, it models a strict directed prerequisite hierarchy.
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <!-- =====================================================================
+         TAB 5: SET THEORY OPERATIONS
+         ===================================================================== -->
+    <div class="tab-pane fade" id="tabSets" role="tabpanel">
+        <div class="glass-card p-4">
+            <div class="d-flex justify-content-between align-items-center mb-3 border-bottom border-secondary-subtle pb-3">
+                <div>
+                    <h5 class="text-white fw-bold mb-1">Set Theory Operations on Pipeline Assets</h5>
+                    <div class="text-secondary small">Dynamic evaluation of unions, intersections, set differences, and complements on live database entities.</div>
+                </div>
+                <button class="btn btn-primary-gradient" onclick="loadSetOperations()">
+                    <i class="fa-solid fa-calculator me-1"></i> Compute Set Operations
+                </button>
+            </div>
+
+            <!-- Base Sets Display -->
+            <div class="mb-4">
+                <h6 class="text-white fw-bold mb-2">Base Mathematical Sets</h6>
+                <div id="baseSetsContainer" class="row g-2">
+                    <div class="text-muted small">Click 'Compute Set Operations' to load sets.</div>
+                </div>
+            </div>
+
+            <!-- Set Operations Grid -->
+            <div>
+                <h6 class="text-white fw-bold mb-2">Evaluated Set Algebra Operations</h6>
+                <div id="setOpsContainer" class="d-flex flex-column gap-3">
+                    <!-- Populated via JS -->
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/algorithms_view.js') }}"></script>
+{% endblock %}

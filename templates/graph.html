@@ -1,0 +1,158 @@
+{% extends "base.html" %}
+
+{% block title %}Graph View | AI Data Lineage &amp; Dependency Tracker{% endblock %}
+
+{% block content %}
+<div class="row g-3 mb-3 align-items-center">
+    <div class="col-md-6">
+        <h2 class="text-white fw-bold mb-1">
+            <i class="fa-solid fa-diagram-project text-info me-2"></i>Interactive Lineage Graph
+        </h2>
+        <p class="text-secondary mb-0">
+            Directed Acyclic Graph <span class="font-mono text-info">G = (V, E)</span> tracking end-to-end component dependencies and reachability.
+        </p>
+    </div>
+    <div class="col-md-6 text-md-end d-flex flex-wrap align-items-center justify-content-md-end gap-2">
+        <div class="d-flex align-items-center gap-2">
+            <label for="graphPipelineSelect" class="text-white small fw-semibold text-nowrap">
+                <i class="fa-solid fa-filter text-info me-1"></i>Pipeline:
+            </label>
+            <select id="graphPipelineSelect" class="form-select form-select-custom form-select-sm" style="min-width: 250px;">
+                <option value="">Loading pipelines...</option>
+            </select>
+        </div>
+        <span id="graphTotalNodesBadge" class="badge bg-secondary-subtle text-white border border-secondary-subtle px-2 py-1">0 Nodes</span>
+        <span id="graphTotalEdgesBadge" class="badge bg-secondary-subtle text-white border border-secondary-subtle px-2 py-1">0 Edges</span>
+    </div>
+</div>
+
+<!-- Active Pipeline Information Banner -->
+<div id="activePipelineBanner" class="p-2 px-3 mb-3 rounded bg-dark border border-secondary-subtle d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <div class="d-flex align-items-center gap-2 flex-wrap">
+        <span class="badge bg-primary text-white" id="activePipelineBadge">Viewing Pipeline</span>
+        <span class="text-white fw-bold fs-6" id="activePipelineTitle">Loading...</span>
+        <span class="text-muted small" id="activeDatasetTitle"></span>
+    </div>
+    <div class="d-flex align-items-center gap-2 small">
+        <span class="badge bg-info-subtle text-info border border-info-subtle font-mono" id="activePipelineVersionBadge">Version —</span>
+        <span class="badge bg-success-subtle text-success border border-success-subtle" id="activePipelineComponentCountBadge">0 Stages</span>
+    </div>
+</div>
+
+<div class="row g-3">
+    <!-- Left Column: Graph Canvas & Controls -->
+    <div class="col-lg-8">
+        <div class="glass-card p-3 mb-3">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <!-- Toolbar Controls -->
+                <div class="d-flex align-items-center gap-2">
+                    <div class="canvas-toolbar">
+                        <button id="btnZoomIn" class="btn btn-sm btn-dark text-white border-0" title="Zoom In">
+                            <i class="fa-solid fa-plus"></i>
+                        </button>
+                        <button id="btnZoomOut" class="btn btn-sm btn-dark text-white border-0" title="Zoom Out">
+                            <i class="fa-solid fa-minus"></i>
+                        </button>
+                        <button id="btnFit" class="btn btn-sm btn-dark text-white border-0" title="Fit to Screen">
+                            <i class="fa-solid fa-expand-alt"></i> Fit
+                        </button>
+                        <button id="btnResetZoom" class="btn btn-sm btn-dark text-white border-0" title="Reset Zoom (100%)">
+                            <i class="fa-solid fa-rotate-right"></i> 1:1
+                        </button>
+                        <button id="btnCenterGraph" class="btn btn-sm btn-dark text-white border-0" title="Center Graph">
+                            <i class="fa-solid fa-crosshairs"></i>
+                        </button>
+                        <button id="btnFullscreenGraph" class="btn btn-sm btn-dark text-white border-0" title="Toggle Fullscreen">
+                            <i class="fa-solid fa-maximize" id="graphFullscreenIcon"></i>
+                        </button>
+                    </div>
+
+                    <button id="btnVisualImpact" class="btn btn-sm btn-outline-warning" title="Visually highlight downstream affected components">
+                        <i class="fa-solid fa-bolt me-1"></i> Visual Impact Mode
+                    </button>
+                    <button id="btnResetGraphView" class="btn btn-sm btn-secondary-outline" title="Reset all visual highlights">
+                        <i class="fa-solid fa-rotate-left me-1"></i> Reset
+                    </button>
+                </div>
+
+                <!-- Layout Selector -->
+                <div class="d-flex align-items-center gap-2">
+                    <span class="text-secondary small fw-semibold">Flow:</span>
+                    <select id="layoutSelect" class="form-select form-select-custom form-select-sm" style="width: 180px;">
+                        <option value="lr" selected>Left-to-Right DAG</option>
+                        <option value="breadthfirst">Top-to-Bottom Tree</option>
+                        <option value="cose">Force-Directed</option>
+                        <option value="grid">Grid View</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- Cytoscape Canvas with Explicit Height and Responsive Container -->
+            <div id="cy" style="height: 560px; min-height: 500px; width: 100%; border-radius: 8px;"></div>
+
+            <!-- Legend of Component Types -->
+            <div class="mt-3 pt-2 border-top border-secondary-subtle d-flex flex-wrap align-items-center gap-2 small">
+                <span class="text-muted fw-bold text-uppercase" style="font-size: 0.72rem;">Legend:</span>
+                <span class="badge-type type-dataset">Dataset</span>
+                <span class="badge-type type-cleaning">Data Cleaning</span>
+                <span class="badge-type type-feature">Feature Eng.</span>
+                <span class="badge-type type-processed">Processed Dataset</span>
+                <span class="badge-type type-model">ML Model (ibm.pkl)</span>
+                <span class="badge-type type-api">API</span>
+                <span class="badge-type type-application">Application</span>
+                <span class="badge-type type-datasource">Data Source</span>
+            </div>
+        </div>
+
+        <!-- Graph Theory Properties Panel -->
+        <div class="glass-card p-3">
+            <h6 class="text-white fw-bold mb-2">
+                <i class="fa-solid fa-square-root-variable text-info me-2"></i> Graph Theory Analysis
+            </h6>
+            <div class="row g-2 text-secondary small">
+                <div class="col-md-6">
+                    <div class="p-2 rounded bg-dark border border-secondary-subtle">
+                        <strong class="text-white">Source Vertices (In-degree = 0):</strong>
+                        <div id="graphSourceNodesCount" class="text-info fw-bold fs-5">0</div>
+                        <div class="text-muted">Components with no prerequisite dependencies (e.g., initial raw datasets).</div>
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <div class="p-2 rounded bg-dark border border-secondary-subtle">
+                        <strong class="text-white">Sink Vertices (Out-degree = 0):</strong>
+                        <div id="graphSinkNodesCount" class="text-warning fw-bold fs-5">0</div>
+                        <div class="text-muted">Components with no downstream dependents (e.g., end-user dashboards).</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Right Column: Component Inspection Sidebar -->
+    <div class="col-lg-4">
+        <div class="glass-card p-4 sticky-top" style="top: 85px;">
+            <div class="d-flex align-items-center justify-content-between mb-3 border-bottom border-secondary-subtle pb-3">
+                <h5 class="text-white fw-bold mb-0">
+                    <i class="fa-solid fa-circle-info text-info me-2"></i> Component Inspector
+                </h5>
+                <span class="badge bg-dark border border-secondary-subtle text-secondary small">Node Details</span>
+            </div>
+
+            <!-- Populated interactively upon node click in Cytoscape -->
+            <div id="nodeDetailsCard">
+                <div class="text-center py-5 text-muted">
+                    <i class="fa-solid fa-arrow-pointer fa-2x mb-3 d-block text-secondary"></i>
+                    <h6 class="text-white">No Component Selected</h6>
+                    <p class="small mb-0">
+                        Click on any node in the directed graph canvas to inspect its direct dependencies, direct dependents, in-degree, and out-degree.
+                    </p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/graph_view.js') }}"></script>
+{% endblock %}

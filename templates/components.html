@@ -1,0 +1,316 @@
+{% extends "base.html" %}
+
+{% block title %}Components &amp; Dependencies | AI Data Lineage Tracker{% endblock %}
+
+{% block content %}
+<div class="row g-3 mb-4 align-items-center">
+    <div class="col-md-8">
+        <h2 class="text-white fw-bold mb-1">Components &amp; Dependencies</h2>
+        <p class="text-secondary mb-0">
+            Graph Definition: Vertices <span class="font-mono text-info">V = { v &isin; Pipeline Stages }</span> and Directed Edges <span class="font-mono text-primary">E = R &sube; V &times; V</span>.
+        </p>
+    </div>
+    <div class="col-md-4 text-md-end">
+        <button class="btn btn-primary-gradient" onclick="openAddModal()">
+            <i class="fa-solid fa-plus me-1"></i> Add Component
+        </button>
+    </div>
+</div>
+
+<!-- Navigation Tabs -->
+<ul class="nav nav-pills mb-4 gap-2" id="compDepTabs" role="tablist">
+    <li class="nav-item" role="presentation">
+        <button class="nav-link active px-4 py-2" id="components-tab" data-bs-toggle="pill" data-bs-target="#componentsTabPane" type="button" role="tab">
+            <i class="fa-solid fa-cubes me-2"></i> Pipeline Components (V)
+            <span id="componentsCountBadge" class="badge bg-secondary-subtle text-white ms-2">0 Total</span>
+        </button>
+    </li>
+    <li class="nav-item" role="presentation">
+        <button class="nav-link px-4 py-2" id="dependencies-tab" data-bs-toggle="pill" data-bs-target="#dependenciesTabPane" type="button" role="tab">
+            <i class="fa-solid fa-arrows-split-up-and-left me-2"></i> Dependencies (E = R)
+            <span id="dependenciesCountBadge" class="badge bg-secondary-subtle text-white ms-2">0 Dependencies</span>
+        </button>
+    </li>
+    <li class="nav-item" role="presentation">
+        <button class="nav-link px-4 py-2" id="artifacts-tab" data-bs-toggle="pill" data-bs-target="#artifactsTabPane" type="button" role="tab">
+            <i class="fa-solid fa-brain me-2"></i> Datasets &amp; ML Model
+        </button>
+    </li>
+</ul>
+
+<div class="tab-content" id="compDepTabContent">
+    <!-- TAB 1: COMPONENTS (VERTICES V) -->
+    <div class="tab-pane fade show active" id="componentsTabPane" role="tabpanel">
+        <!-- Search & Filter Controls -->
+        <div class="glass-card p-3 mb-4">
+            <div class="row g-3 align-items-center">
+                <div class="col-md-7">
+                    <div class="input-group">
+                        <span class="input-group-text bg-dark border-secondary-subtle text-secondary">
+                            <i class="fa-solid fa-magnifying-glass"></i>
+                        </span>
+                        <input type="text" id="searchComponent" class="form-control form-control-custom" placeholder="Search components by name, description, owner...">
+                    </div>
+                </div>
+                <div class="col-md-5">
+                    <div class="input-group">
+                        <span class="input-group-text bg-dark border-secondary-subtle text-secondary">
+                            <i class="fa-solid fa-filter"></i>
+                        </span>
+                        <select id="filterComponentType" class="form-select form-select-custom">
+                            <option value="All">All Component Types</option>
+                            {% for ctype in component_types %}
+                            <option value="{{ ctype }}">{{ ctype }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Components Table -->
+        <div class="glass-card">
+            <div class="table-responsive">
+                <table class="custom-table">
+                    <thead>
+                        <tr>
+                            <th style="width: 80px;">ID</th>
+                            <th>Component Name</th>
+                            <th>Type</th>
+                            <th>Description</th>
+                            <th>Owner</th>
+                            <th>Status</th>
+                            <th class="text-end" style="width: 120px;">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="componentsTableBody">
+                        <tr>
+                            <td colspan="7" class="text-center py-5 text-muted">
+                                <span class="spinner-border spinner-border-sm me-2"></span>Loading components from database...
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- TAB 2: DEPENDENCIES (EDGES E = R) -->
+    <div class="tab-pane fade" id="dependenciesTabPane" role="tabpanel">
+        <!-- Add Dependency Form Card -->
+        <div class="glass-card p-4 mb-4">
+            <div class="d-flex align-items-center justify-content-between mb-3 border-bottom border-secondary-subtle pb-3">
+                <h5 class="text-white fw-bold mb-0">
+                    <i class="fa-solid fa-link text-info me-2"></i> Establish Direct Dependency
+                </h5>
+                <span class="text-secondary small">Stored in <span class="font-mono">dependencies</span> table</span>
+            </div>
+
+            <form id="dependencyForm">
+                <div class="row g-3 align-items-end">
+                    <div class="col-md-4">
+                        <label class="form-label text-secondary small fw-semibold">
+                            <i class="fa-solid fa-cube text-info me-1"></i> Source Component (Prerequisite) <span class="text-danger">*</span>
+                        </label>
+                        <select id="sourceComponentSelect" class="form-select form-select-custom" required>
+                            <option value="">Loading components...</option>
+                        </select>
+                    </div>
+
+                    <div class="col-md-4">
+                        <label class="form-label text-secondary small fw-semibold">
+                            <i class="fa-solid fa-cube text-success me-1"></i> Destination Component (Dependent) <span class="text-danger">*</span>
+                        </label>
+                        <select id="destComponentSelect" class="form-select form-select-custom" required>
+                            <option value="">Loading components...</option>
+                        </select>
+                    </div>
+
+                    <div class="col-md-4">
+                        <label class="form-label text-secondary small fw-semibold">Description / Relation Contract</label>
+                        <input type="text" id="dependencyDescription" class="form-control form-control-custom" placeholder="e.g., Feature vectors consumed by ibm.pkl">
+                    </div>
+
+                    <div class="col-12 d-flex justify-content-between align-items-center mt-3 pt-2 border-top border-secondary-subtle">
+                        <div id="dependencyHelpText" class="small text-muted">
+                            Direct edge: Source &rarr; Destination signifies Destination depends on Source.
+                        </div>
+                        <button type="submit" class="btn btn-primary-gradient px-4">
+                            <i class="fa-solid fa-plus me-1"></i> Connect Dependency
+                        </button>
+                    </div>
+                </div>
+            </form>
+        </div>
+
+        <!-- Dependencies Table -->
+        <div class="glass-card">
+            <div class="p-3 border-bottom border-secondary-subtle d-flex justify-content-between align-items-center">
+                <h5 class="text-white fw-bold mb-0">Active Dependency Graph Edges</h5>
+                <span class="text-muted small">Foreign-key protected in database</span>
+            </div>
+            <div class="table-responsive">
+                <table class="custom-table">
+                    <thead>
+                        <tr>
+                            <th style="width: 80px;">Edge ID</th>
+                            <th>Source Component (Prerequisite)</th>
+                            <th class="text-center" style="width: 60px;">Relation</th>
+                            <th>Destination Component (Dependent)</th>
+                            <th>Description / Data Flow</th>
+                            <th class="text-end" style="width: 100px;">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="dependenciesTableBody">
+                        <tr>
+                            <td colspan="6" class="text-center py-5 text-muted">
+                                <span class="spinner-border spinner-border-sm me-2"></span>Loading dependencies from database...
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- TAB 3: DATASETS & MODEL ARTIFACTS -->
+    <div class="tab-pane fade" id="artifactsTabPane" role="tabpanel">
+        <div class="row g-4">
+            <div class="col-lg-6">
+                <div class="glass-card p-4 h-100">
+                    <h5 class="text-white fw-bold mb-3 border-bottom border-secondary-subtle pb-3">
+                        <i class="fa-solid fa-database text-info me-2"></i> Dataset Artifacts (D)
+                    </h5>
+                    <p class="text-secondary small">
+                        Primary input datasets feeding the pipeline. Standard dataset: <code>telco_customer_churn.csv</code>.
+                    </p>
+                    <div id="datasetInfoBox" class="p-3 rounded bg-dark border border-secondary-subtle">
+                        <div class="d-flex justify-content-between mb-2">
+                            <span class="text-secondary">Default Dataset:</span>
+                            <span class="text-white fw-semibold">IBM Telco Customer Churn</span>
+                        </div>
+                        <div class="d-flex justify-content-between mb-2">
+                            <span class="text-secondary">Expected Columns:</span>
+                            <span class="text-info font-mono">21 features</span>
+                        </div>
+                        <div class="d-flex justify-content-between">
+                            <span class="text-secondary">Expected Rows:</span>
+                            <span class="text-info font-mono">7,043 rows</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-lg-6">
+                <div class="glass-card p-4 h-100">
+                    <h5 class="text-white fw-bold mb-3 border-bottom border-secondary-subtle pb-3">
+                        <i class="fa-solid fa-brain text-success me-2"></i> ML Model Estimator (M)
+                    </h5>
+                    <p class="text-secondary small">
+                        Model artifact <code>models/ibm.pkl</code>. Evaluates churn risk in downstream inference microservices.
+                    </p>
+                    <div id="modelStatusBox" class="p-3 rounded bg-dark border border-secondary-subtle">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <span class="text-secondary">Artifact File:</span>
+                            <span class="text-white font-mono">models/ibm.pkl</span>
+                        </div>
+                        <div class="d-flex justify-content-between align-items-center">
+                            <span class="text-secondary">Status Check:</span>
+                            <span id="modelStatusBadge" class="badge bg-secondary">Checking...</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Add / Edit Component Modal -->
+<div class="modal fade" id="componentModal" tabindex="-1" aria-labelledby="componentModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content modal-content-custom">
+            <form id="componentForm">
+                <div class="modal-header modal-header-custom">
+                    <h5 class="modal-title text-white fw-bold" id="componentModalTitle">Add Pipeline Component</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <input type="hidden" id="componentIdField">
+
+                    <div class="mb-3">
+                        <label class="form-label text-secondary small fw-semibold">Component Name <span class="text-danger">*</span></label>
+                        <input type="text" id="componentName" class="form-control form-control-custom" placeholder="e.g., Feature Engineering, ibm.pkl" required>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label text-secondary small fw-semibold">Component Type <span class="text-danger">*</span></label>
+                        <select id="componentType" class="form-select form-select-custom" required>
+                            {% for ctype in component_types %}
+                            <option value="{{ ctype }}">{{ ctype }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label text-secondary small fw-semibold">Description</label>
+                        <textarea id="componentDescription" class="form-control form-control-custom" rows="3" placeholder="Explain the role and data transformations of this stage..."></textarea>
+                    </div>
+
+                    <div class="row g-3 mb-3">
+                        <div class="col-sm-6">
+                            <label class="form-label text-secondary small fw-semibold">Owner / Team</label>
+                            <input type="text" id="componentOwner" class="form-control form-control-custom" placeholder="e.g., Data Ops, ML Ops" value="Data Science Team">
+                        </div>
+                        <div class="col-sm-6">
+                            <label class="form-label text-secondary small fw-semibold">Lifecycle Status</label>
+                            <select id="componentStatus" class="form-select form-select-custom">
+                                <option value="Active">Active</option>
+                                <option value="Testing">Testing</option>
+                                <option value="Deprecated">Deprecated</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer modal-footer-custom">
+                    <button type="button" class="btn btn-secondary-outline" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary-gradient">Save Component</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/components.js') }}"></script>
+<script src="{{ url_for('static', filename='js/dependencies.js') }}"></script>
+<script>
+    // Tab hash navigation (e.g. /components#dependencies activates dependencies tab)
+    document.addEventListener("DOMContentLoaded", () => {
+        if (window.location.hash === "#dependencies") {
+            const depTab = document.getElementById("dependencies-tab");
+            if (depTab) bootstrap.Tab.getOrCreateInstance(depTab).show();
+        } else if (window.location.hash === "#datasets" || window.location.hash === "#model") {
+            const artTab = document.getElementById("artifacts-tab");
+            if (artTab) bootstrap.Tab.getOrCreateInstance(artTab).show();
+        }
+
+        // Check model status for the folded artifacts tab
+        fetch("/api/model/status")
+            .then(res => res.json())
+            .then(data => {
+                const badge = document.getElementById("modelStatusBadge");
+                if (badge && data.model) {
+                    if (data.model.status === "Loaded") {
+                        badge.className = "badge bg-success-subtle text-success border border-success-subtle";
+                        badge.textContent = "Loaded & Ready";
+                    } else {
+                        badge.className = "badge bg-warning-subtle text-warning border border-warning-subtle";
+                        badge.textContent = data.model.status;
+                    }
+                }
+            })
+            .catch(() => {});
+    });
+</script>
+{% endblock %}

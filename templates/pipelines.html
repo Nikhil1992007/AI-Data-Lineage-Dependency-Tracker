@@ -1,0 +1,533 @@
+{% extends "base.html" %}
+
+{% block title %}Pipelines Hub | AI Data Lineage &amp; Dependency Tracker{% endblock %}
+
+{% block content %}
+<!-- Page Header -->
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-4 pb-2 border-bottom">
+    <div>
+        <h2 class="fw-bold mb-1 text-dark">
+            <i class="fa-solid fa-diagram-project text-primary me-2"></i> Pipeline Management
+        </h2>
+        <p class="text-muted mb-0 small">
+            Manage independent pipelines per dataset, design linear or branched DAGs, track immutable version histories, and compare before/after diffs.
+        </p>
+    </div>
+    <div class="d-flex align-items-center gap-2 mt-2 mt-md-0">
+        <button class="btn btn-outline-secondary btn-sm" onclick="switchTab('compareTabBtn')">
+            <i class="fa-solid fa-code-compare me-1"></i> Compare Pipelines
+        </button>
+        <button class="btn btn-primary-gradient btn-sm" onclick="startNewPipeline()">
+            <i class="fa-solid fa-plus me-1"></i> Create Pipeline
+        </button>
+    </div>
+</div>
+
+<!-- Navigation Tabs -->
+<ul class="nav nav-pills mb-4 gap-2 border-bottom pb-3" id="pipelineTabs" role="tablist">
+    <li class="nav-item" role="presentation">
+        <button class="nav-link active px-4 py-2" id="listTabBtn" data-bs-toggle="pill" data-bs-target="#listTabPane" type="button" role="tab">
+            <i class="fa-solid fa-layer-group me-2"></i> All Pipelines
+            <span class="badge bg-secondary-subtle text-secondary ms-2" id="pipelinesCountBadge">{{ pipelines|length }}</span>
+        </button>
+    </li>
+    <li class="nav-item" role="presentation">
+        <button class="nav-link px-4 py-2" id="editorTabBtn" data-bs-toggle="pill" data-bs-target="#editorTabPane" type="button" role="tab">
+            <i class="fa-solid fa-pen-ruler me-2"></i> Interactive Pipeline Editor
+        </button>
+    </li>
+    <li class="nav-item" role="presentation">
+        <button class="nav-link px-4 py-2" id="compareTabBtn" data-bs-toggle="pill" data-bs-target="#compareTabPane" type="button" role="tab">
+            <i class="fa-solid fa-code-compare me-2"></i> Compare Pipelines (Before / After)
+        </button>
+    </li>
+</ul>
+
+<div class="tab-content" id="pipelineTabContent">
+
+    <!-- ===================================================================
+         TAB 1: ALL PIPELINES (Independent Pipeline per Dataset)
+         =================================================================== -->
+    <div class="tab-pane fade show active" id="listTabPane" role="tabpanel">
+        <div class="row g-3 mb-4" id="pipelinesGrid">
+            {% if pipelines and pipelines|length > 0 %}
+                {% for pipe in pipelines %}
+                <div class="col-md-6 col-xl-4">
+                    <div class="pipeline-card h-100">
+                        <div class="d-flex justify-content-between align-items-start mb-2">
+                            <div>
+                                <span class="badge bg-primary-subtle text-primary border border-primary-subtle mb-1">
+                                    {{ pipe.dataset_name }}
+                                </span>
+                                <h5 class="fw-bold text-dark mb-0">{{ pipe.pipeline_name }}</h5>
+                            </div>
+                            <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1 font-mono">
+                                v{{ pipe.current_version }}
+                            </span>
+                        </div>
+                        <p class="text-muted small mb-3">
+                            {{ pipe.description or 'Independent ML data pipeline associated with ' ~ pipe.dataset_name }}
+                        </p>
+
+                        <div class="d-flex align-items-center gap-3 py-2 px-3 rounded bg-light border mb-3 small text-secondary">
+                            <div>
+                                <strong class="text-dark">{{ pipe.component_count }}</strong> Components
+                            </div>
+                            <div class="vr"></div>
+                            <div>
+                                <strong class="text-dark">{{ pipe.version_count or 1 }}</strong> Saved Versions
+                            </div>
+                            <div class="vr"></div>
+                            <div>
+                                Status: <span class="text-success fw-semibold">{{ pipe.status }}</span>
+                            </div>
+                        </div>
+
+                        <div class="d-flex justify-content-between align-items-center mt-auto pt-2 border-top">
+                            <button class="btn btn-sm btn-outline-primary" onclick="loadPipelineIntoEditor({{ pipe.pipeline_id }}, false)">
+                                <i class="fa-solid fa-eye me-1"></i> View
+                            </button>
+                            <button class="btn btn-sm btn-primary-gradient" onclick="loadPipelineIntoEditor({{ pipe.pipeline_id }}, true)">
+                                <i class="fa-solid fa-pen-to-square me-1"></i> Edit
+                            </button>
+                            <button class="btn btn-sm btn-outline-secondary" onclick="openCompareForPipeline({{ pipe.pipeline_id }})">
+                                <i class="fa-solid fa-code-compare me-1"></i> Compare
+                            </button>
+                            <a href="/impact?pipe_id={{ pipe.pipeline_id }}" class="btn btn-sm btn-outline-danger" title="Impact Analysis">
+                                <i class="fa-solid fa-bullseye"></i>
+                            </a>
+                        </div>
+                    </div>
+                </div>
+                {% endfor %}
+            {% else %}
+                <div class="col-12 text-center py-5">
+                    <div class="card p-5 border-dashed text-center">
+                        <i class="fa-solid fa-diagram-project fa-3x text-secondary mb-3"></i>
+                        <h5 class="fw-bold text-dark">No Pipelines Created Yet</h5>
+                        <p class="text-muted small mb-3">
+                            Each dataset should have its own independent pipeline. Start by creating one from scratch or generating a basic template.
+                        </p>
+                        <div>
+                            <button class="btn btn-primary-gradient" onclick="startNewPipeline()">
+                                <i class="fa-solid fa-plus me-1"></i> Create First Pipeline
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+
+
+    <!-- ===================================================================
+         TAB 2: INTERACTIVE PIPELINE EDITOR
+         =================================================================== -->
+    <div class="tab-pane fade" id="editorTabPane" role="tabpanel">
+
+        <!-- Creation Mode Header / Modal Chooser -->
+        <div id="newPipelineChooser" class="card content-card p-4 mb-4">
+            <h5 class="fw-bold text-dark mb-1">
+                <i class="fa-solid fa-wand-magic-sparkles text-primary me-2"></i> Create or Edit Pipeline
+            </h5>
+            <p class="text-muted small mb-3">
+                Select a dataset and choose how you want to build its pipeline.
+            </p>
+
+            <div class="row g-3 align-items-end mb-4">
+                <div class="col-md-4">
+                    <label class="form-label small fw-semibold text-secondary">Target Dataset <span class="text-danger">*</span></label>
+                    <select id="editorDatasetSelect" class="form-select form-select-custom" onchange="onEditorDatasetChange()">
+                        <option value="">-- Choose Dataset --</option>
+                        {% for ds in datasets %}
+                        <option value="{{ ds.dataset_id }}" data-name="{{ ds.dataset_name }}">{{ ds.dataset_name }} ({{ ds.row_count }} rows)</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label small fw-semibold text-secondary">Pipeline Name <span class="text-danger">*</span></label>
+                    <input type="text" id="editorPipelineName" class="form-control form-control-custom" placeholder="e.g. Customer Churn Pipeline">
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label small fw-semibold text-secondary">Description</label>
+                    <input type="text" id="editorPipelineDesc" class="form-control form-control-custom" placeholder="Pipeline purpose / owner team">
+                </div>
+            </div>
+
+            <!-- Option A vs Option B Cards -->
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <div class="creation-option-card" onclick="chooseEditorOption('scratch')">
+                        <div class="d-flex align-items-center gap-3 mb-2">
+                            <div class="option-icon bg-secondary-subtle text-secondary">
+                                <i class="fa-solid fa-pencil"></i>
+                            </div>
+                            <div>
+                                <h6 class="fw-bold text-dark mb-0">Option A: Start from Scratch</h6>
+                                <small class="text-muted">Add components manually, choose types, connect with arrows</small>
+                            </div>
+                        </div>
+                        <p class="small text-muted mb-0">
+                            Build a custom architecture from an empty canvas. Add data cleaning, custom feature encoders, estimators, and client endpoints.
+                        </p>
+                    </div>
+                </div>
+
+                <div class="col-md-6">
+                    <div class="creation-option-card active-option" onclick="chooseEditorOption('template')">
+                        <div class="d-flex align-items-center gap-3 mb-2">
+                            <div class="option-icon bg-primary-subtle text-primary">
+                                <i class="fa-solid fa-magic"></i>
+                            </div>
+                            <div>
+                                <h6 class="fw-bold text-dark mb-0">Option B: Generate Basic Pipeline</h6>
+                                <small class="text-muted">Standard 7-Stage End-to-End ML Pipeline Template</small>
+                            </div>
+                        </div>
+                        <div class="small text-muted font-mono mb-1" style="font-size: 0.72rem;">
+                            Dataset &rarr; Data Cleaning &rarr; Feature Eng &rarr; Processed Dataset &rarr; ML Model &rarr; API &rarr; App
+                        </div>
+                        <p class="small text-muted mb-0">
+                            Pre-populates standard stages. You can edit names, add or delete components, reconnect dependencies, and save.
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Interactive Canvas & Controls -->
+        <div class="card content-card p-3 mb-4">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 pb-2 border-bottom">
+                <div class="d-flex align-items-center gap-2">
+                    <button class="btn btn-sm btn-primary-gradient" onclick="openAddComponentModal()">
+                        <i class="fa-solid fa-plus me-1"></i> Add Component
+                    </button>
+                    <button class="btn btn-sm btn-outline-secondary" onclick="openAddDependencyModal()">
+                        <i class="fa-solid fa-arrows-turn-to-dots me-1"></i> Add Dependency
+                    </button>
+                    <button class="btn btn-sm btn-outline-danger" onclick="deleteSelectedElement()" id="btnDeleteSelected" disabled>
+                        <i class="fa-solid fa-trash me-1"></i> Delete Selected
+                    </button>
+                    <button class="btn btn-sm btn-outline-secondary" onclick="validateEditorGraph()">
+                        <i class="fa-solid fa-circle-check me-1"></i> Validate (Cycle Check)
+                    </button>
+                </div>
+
+                <div class="d-flex align-items-center gap-2">
+                    <span class="badge bg-light text-dark border px-2 py-1" id="editorStatsBadge">0 nodes, 0 edges</span>
+                    <button class="btn btn-sm btn-success px-3" onclick="saveEditorPipeline()">
+                        <i class="fa-solid fa-save me-1"></i> Save Pipeline Version
+                    </button>
+                </div>
+            </div>
+
+            <!-- Graph Navigation Toolbar -->
+            <div class="d-flex flex-wrap justify-content-between align-items-center mb-2 px-1">
+                <div class="graph-toolbar">
+                    <button class="graph-btn" type="button" title="Zoom In" onclick="editorZoomIn()"><i class="fa-solid fa-plus"></i></button>
+                    <button class="graph-btn" type="button" title="Zoom Out" onclick="editorZoomOut()"><i class="fa-solid fa-minus"></i></button>
+                    <button class="graph-btn" type="button" title="Fit to Screen" onclick="editorFit()"><i class="fa-solid fa-expand-alt"></i> Fit</button>
+                    <button class="graph-btn" type="button" title="Reset Zoom (100%)" onclick="editorReset()"><i class="fa-solid fa-rotate-right"></i> 1:1</button>
+                    <button class="graph-btn" type="button" title="Center Graph" onclick="editorCenter()"><i class="fa-solid fa-crosshairs"></i> Center</button>
+                    <button class="graph-btn graph-btn-primary" type="button" title="Auto Layout (Left to Right)" onclick="editorAutoLayout()"><i class="fa-solid fa-diagram-project"></i> Auto Layout</button>
+                    <button class="graph-btn" type="button" title="Fullscreen" onclick="toggleEditorFullscreen()"><i class="fa-solid fa-maximize" id="editorFullscreenIcon"></i></button>
+                </div>
+                <span class="text-muted small"><i class="fa-regular fa-lightbulb me-1"></i> Smooth wheel zoom, drag canvas or nodes to arrange</span>
+            </div>
+
+            <!-- Cytoscape Canvas for Editor -->
+            <div id="editorCy" style="height: 480px; width: 100%; background: #f8fafc; border-radius: 8px; border: 1px solid #e2e8f0;"></div>
+
+            <!-- Legend -->
+            <div class="d-flex flex-wrap align-items-center gap-2 mt-3 pt-2 border-top small text-muted">
+                <span class="fw-bold text-uppercase" style="font-size: 0.72rem;">Component Types:</span>
+                <span class="badge-type type-dataset">Dataset</span>
+                <span class="badge-type type-cleaning">Data Cleaning</span>
+                <span class="badge-type type-feature">Feature Eng</span>
+                <span class="badge-type type-processed">Processed Dataset</span>
+                <span class="badge-type type-model">ML Model</span>
+                <span class="badge-type type-api">API</span>
+                <span class="badge-type type-application">Application</span>
+                <span class="badge-type type-datasource">Custom / Other</span>
+            </div>
+        </div>
+    </div>
+
+
+    <!-- ===================================================================
+         TAB 3: COMPARE PIPELINES (BEFORE / AFTER VERSION COMPARISON)
+         =================================================================== -->
+    <div class="tab-pane fade" id="compareTabPane" role="tabpanel">
+        <div class="card content-card p-4 mb-4">
+            <h5 class="fw-bold text-dark mb-1">
+                <i class="fa-solid fa-code-compare text-teal me-2"></i> Compare Pipeline Versions
+            </h5>
+            <p class="text-muted small mb-3">
+                Select a pipeline and choose two versions to compare side by side.
+                Actual saved snapshots are compared to highlight added, removed, modified, and unchanged components.
+            </p>
+
+            <div class="row g-3 align-items-end mb-3">
+                <div class="col-md-4">
+                    <label class="form-label small fw-semibold text-secondary">Pipeline</label>
+                    <select id="comparePipelineSelect" class="form-select form-select-custom" onchange="onComparePipelineChange()">
+                        <option value="">-- Choose Pipeline --</option>
+                        {% for pipe in pipelines %}
+                        <option value="{{ pipe.pipeline_id }}">{{ pipe.pipeline_name }} ({{ pipe.dataset_name }})</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-semibold text-secondary">Before Version (vA)</label>
+                    <select id="compareVersionA" class="form-select form-select-custom">
+                        <option value="">Select Version A</option>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-semibold text-secondary">After Version (vB)</label>
+                    <select id="compareVersionB" class="form-select form-select-custom">
+                        <option value="">Select Version B</option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <button class="btn btn-primary-gradient w-100" onclick="executeCompare()">
+                        <i class="fa-solid fa-code-compare me-1"></i> Compare
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Comparison Results Container -->
+        <div id="compareResultsCard" class="d-none">
+
+            <!-- Summary KPI Badges -->
+            <div class="row g-3 mb-4">
+                <div class="col-6 col-md-3">
+                    <div class="diff-kpi-card border-success">
+                        <div class="diff-kpi-label text-success">Added Components</div>
+                        <div class="diff-kpi-value text-success" id="diffAddedCount">0</div>
+                        <div class="diff-kpi-sub" style="color: #10b981;">New in After Version</div>
+                    </div>
+                </div>
+                <div class="col-6 col-md-3">
+                    <div class="diff-kpi-card border-danger">
+                        <div class="diff-kpi-label text-danger">Removed Components</div>
+                        <div class="diff-kpi-value text-danger" id="diffRemovedCount">0</div>
+                        <div class="diff-kpi-sub text-danger">Present in Before Only</div>
+                    </div>
+                </div>
+                <div class="col-6 col-md-3">
+                    <div class="diff-kpi-card border-warning">
+                        <div class="diff-kpi-label text-warning">Modified Components</div>
+                        <div class="diff-kpi-value text-warning" id="diffModifiedCount">0</div>
+                        <div class="diff-kpi-sub text-warning">Type or Desc Changed</div>
+                    </div>
+                </div>
+                <div class="col-6 col-md-3">
+                    <div class="diff-kpi-card border-secondary">
+                        <div class="diff-kpi-label text-secondary">Unchanged Components</div>
+                        <div class="diff-kpi-value text-secondary" id="diffUnchangedCount">0</div>
+                        <div class="diff-kpi-sub text-muted">Identical in Both</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Visual Comparison Legend & Actions -->
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3 p-2 bg-light border rounded">
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <span class="small fw-bold text-secondary text-uppercase" style="font-size: 0.72rem;">Comparison Legend:</span>
+                    <span class="diff-legend-badge diff-legend-added"><i class="fa-solid fa-circle-plus"></i> Added (Green)</span>
+                    <span class="diff-legend-badge diff-legend-removed"><i class="fa-solid fa-circle-minus"></i> Removed (Red)</span>
+                    <span class="diff-legend-badge diff-legend-modified"><i class="fa-solid fa-pen-to-square"></i> Modified (Yellow)</span>
+                    <span class="diff-legend-badge diff-legend-unchanged"><i class="fa-solid fa-check"></i> Unchanged (Grey)</span>
+                </div>
+                <div class="d-flex align-items-center gap-2">
+                    <button class="graph-btn" type="button" title="Synchronize Fit" onclick="compareFitBoth()"><i class="fa-solid fa-arrows-to-eye"></i> Fit Both Graphs</button>
+                    <button class="graph-btn" type="button" title="Toggle Fullscreen Comparison" onclick="toggleCompareFullscreen()"><i class="fa-solid fa-maximize" id="compareFullscreenIcon"></i> Fullscreen</button>
+                </div>
+            </div>
+
+            <!-- Visual Side-by-Side Graph Comparison -->
+            <div class="row g-3 mb-4" id="compareGraphsRow">
+                <!-- Left: Before Version Pipeline -->
+                <div class="col-lg-6">
+                    <div class="card content-card p-3 h-100">
+                        <div class="d-flex justify-content-between align-items-center mb-2 pb-2 border-bottom">
+                            <div>
+                                <span class="badge bg-secondary-subtle text-secondary font-mono" id="labelVersionA">Version A</span>
+                                <h6 class="fw-bold text-dark mb-0 mt-1"><i class="fa-regular fa-clock-rotate-left text-secondary me-1"></i> Before Pipeline</h6>
+                            </div>
+                            <div class="d-flex align-items-center gap-2">
+                                <span class="text-muted small me-1" id="metaVersionA">—</span>
+                                <div class="graph-toolbar">
+                                    <button class="graph-btn" type="button" title="Zoom In" onclick="compareBeforeZoomIn()"><i class="fa-solid fa-plus"></i></button>
+                                    <button class="graph-btn" type="button" title="Zoom Out" onclick="compareBeforeZoomOut()"><i class="fa-solid fa-minus"></i></button>
+                                    <button class="graph-btn" type="button" title="Fit to Screen" onclick="compareBeforeFit()"><i class="fa-solid fa-expand-alt"></i></button>
+                                    <button class="graph-btn" type="button" title="Reset Zoom" onclick="compareBeforeReset()"><i class="fa-solid fa-rotate-right"></i></button>
+                                </div>
+                            </div>
+                        </div>
+                        <div id="cyCompareBefore" style="height: 400px; width: 100%; border-radius: 8px;"></div>
+                        <div id="containerVersionA" class="d-flex flex-column gap-2 mt-3"></div>
+                    </div>
+                </div>
+
+                <!-- Right: After Version Pipeline -->
+                <div class="col-lg-6">
+                    <div class="card content-card p-3 h-100">
+                        <div class="d-flex justify-content-between align-items-center mb-2 pb-2 border-bottom">
+                            <div>
+                                <span class="badge bg-primary-subtle text-primary font-mono" id="labelVersionB">Version B</span>
+                                <h6 class="fw-bold text-dark mb-0 mt-1"><i class="fa-solid fa-sparkles text-primary me-1"></i> After Pipeline</h6>
+                            </div>
+                            <div class="d-flex align-items-center gap-2">
+                                <span class="text-muted small me-1" id="metaVersionB">—</span>
+                                <div class="graph-toolbar">
+                                    <button class="graph-btn" type="button" title="Zoom In" onclick="compareAfterZoomIn()"><i class="fa-solid fa-plus"></i></button>
+                                    <button class="graph-btn" type="button" title="Zoom Out" onclick="compareAfterZoomOut()"><i class="fa-solid fa-minus"></i></button>
+                                    <button class="graph-btn" type="button" title="Fit to Screen" onclick="compareAfterFit()"><i class="fa-solid fa-expand-alt"></i></button>
+                                    <button class="graph-btn" type="button" title="Reset Zoom" onclick="compareAfterReset()"><i class="fa-solid fa-rotate-right"></i></button>
+                                </div>
+                            </div>
+                        </div>
+                        <div id="cyCompareAfter" style="height: 400px; width: 100%; border-radius: 8px;"></div>
+                        <div id="containerVersionB" class="d-flex flex-column gap-2 mt-3"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Granular Diff Table -->
+            <div class="card content-card mb-4">
+                <div class="card-header bg-white border-bottom py-3">
+                    <h6 class="fw-bold text-dark mb-0">
+                        <i class="fa-solid fa-list-check text-primary me-2"></i> Detailed Changes Breakdown
+                    </h6>
+                </div>
+                <div class="table-responsive">
+                    <table class="table align-middle mb-0 custom-light-table">
+                        <thead>
+                            <tr>
+                                <th>Component Name</th>
+                                <th>Type</th>
+                                <th>Diff Status</th>
+                                <th>Change Description</th>
+                            </tr>
+                        </thead>
+                        <tbody id="diffTableBody"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+
+<!-- ===================================================================
+     MODALS FOR PIPELINE EDITOR
+     =================================================================== -->
+
+<!-- Modal: Add Component -->
+<div class="modal fade" id="addComponentModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content modal-content-custom">
+            <div class="modal-header modal-header-custom">
+                <h5 class="modal-title fw-bold text-dark">
+                    <i class="fa-solid fa-cubes text-primary me-2"></i> Add Component
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-4">
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold text-secondary">Component Name <span class="text-danger">*</span></label>
+                    <input type="text" id="modalCompName" class="form-control form-control-custom" placeholder="e.g., Feature Scaling">
+                </div>
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold text-secondary">Component Type <span class="text-danger">*</span></label>
+                    <select id="modalCompType" class="form-select form-select-custom">
+                        {% for ctype in component_types %}
+                        <option value="{{ ctype }}">{{ ctype }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold text-secondary">Description</label>
+                    <textarea id="modalCompDesc" class="form-control form-control-custom" rows="2" placeholder="What does this component do?"></textarea>
+                </div>
+            </div>
+            <div class="modal-footer modal-footer-custom">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary-gradient" onclick="submitAddComponentModal()">Add Component</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal: Add Dependency -->
+<div class="modal fade" id="addDependencyModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content modal-content-custom">
+            <div class="modal-header modal-header-custom">
+                <h5 class="modal-title fw-bold text-dark">
+                    <i class="fa-solid fa-arrow-right-long text-primary me-2"></i> Connect Components
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-4">
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold text-secondary">Source Component (Upstream) <span class="text-danger">*</span></label>
+                    <select id="modalDepSource" class="form-select form-select-custom"></select>
+                </div>
+                <div class="text-center my-2 text-primary">
+                    <i class="fa-solid fa-arrow-down fa-lg"></i>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold text-secondary">Destination Component (Downstream Dependent) <span class="text-danger">*</span></label>
+                    <select id="modalDepDest" class="form-select form-select-custom"></select>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold text-secondary">Relationship Description</label>
+                    <input type="text" id="modalDepDesc" class="form-control form-control-custom" placeholder="e.g. Consumes engineered tensors">
+                </div>
+            </div>
+            <div class="modal-footer modal-footer-custom">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary-gradient" onclick="submitAddDependencyModal()">Connect</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal: Save Version Notes -->
+<div class="modal fade" id="saveVersionModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content modal-content-custom">
+            <div class="modal-header modal-header-custom">
+                <h5 class="modal-title fw-bold text-dark">
+                    <i class="fa-solid fa-code-commit text-success me-2"></i> Save Pipeline Snapshot
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-4">
+                <p class="small text-muted mb-3">
+                    Saving will preserve the previous pipeline snapshot and create a new immutable version.
+                </p>
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold text-secondary">Version Notes / Change Summary</label>
+                    <textarea id="modalVersionNotes" class="form-control form-control-custom" rows="3" placeholder="e.g. Added Feature Scaling stage between Feature Engineering and Model"></textarea>
+                </div>
+            </div>
+            <div class="modal-footer modal-footer-custom">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-success" onclick="confirmSaveVersion()">
+                    <i class="fa-solid fa-check me-1"></i> Save Version
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/pipelines.js') }}"></script>
+{% endblock %}

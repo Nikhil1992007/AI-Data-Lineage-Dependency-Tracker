@@ -1,0 +1,223 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard | AI Data Lineage &amp; Dependency Tracker{% endblock %}
+
+{% block content %}
+<!-- Page Header -->
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-4 pb-2 border-bottom">
+    <div>
+        <h2 class="fw-bold mb-1 text-dark">Data Lineage Dashboard</h2>
+        <p class="text-muted mb-0 small">
+            End-to-end pipeline dependency monitoring, component change tracking, and proactive impact analysis.
+        </p>
+    </div>
+    <div class="d-flex align-items-center gap-2 mt-2 mt-md-0">
+        {% if db_status.engine == 'mysql' %}
+            <span class="badge bg-success-subtle text-success border border-success-subtle px-3 py-2">
+                <i class="fa-solid fa-database me-1"></i> MySQL Connected
+            </span>
+        {% else %}
+            <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle px-3 py-2">
+                <i class="fa-solid fa-server me-1"></i> SQLite Active
+            </span>
+        {% endif %}
+
+        {% if model_info.status == 'Loaded' %}
+            <span class="badge bg-success-subtle text-success border border-success-subtle px-3 py-2">
+                <i class="fa-solid fa-circle-check me-1"></i> ibm.pkl Loaded
+            </span>
+        {% else %}
+            <span class="badge bg-warning-subtle text-warning border border-warning-subtle px-3 py-2" title="{{ model_info.message }}">
+                <i class="fa-solid fa-triangle-exclamation me-1"></i> ibm.pkl {{ model_info.status }}
+            </span>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Four Important Summary Cards -->
+<div class="row g-3 mb-4">
+    <!-- Card 1: Total Datasets -->
+    <div class="col-6 col-lg-3">
+        <div class="summary-card">
+            <div class="d-flex justify-content-between align-items-start mb-2">
+                <span class="summary-label">Total Datasets</span>
+                <div class="summary-icon icon-blue">
+                    <i class="fa-solid fa-database"></i>
+                </div>
+            </div>
+            <div class="summary-value" id="cardTotalDatasets">{{ summary.total_datasets }}</div>
+            <div class="summary-subtext">Registered raw datasets</div>
+        </div>
+    </div>
+
+    <!-- Card 2: Total Pipelines -->
+    <div class="col-6 col-lg-3">
+        <div class="summary-card">
+            <div class="d-flex justify-content-between align-items-start mb-2">
+                <span class="summary-label">Total Pipelines</span>
+                <div class="summary-icon icon-purple">
+                    <i class="fa-solid fa-diagram-project"></i>
+                </div>
+            </div>
+            <div class="summary-value" id="cardTotalPipelines">{{ summary.total_pipelines }}</div>
+            <div class="summary-subtext">Independent dataset pipelines</div>
+        </div>
+    </div>
+
+    <!-- Card 3: Total Components -->
+    <div class="col-6 col-lg-3">
+        <div class="summary-card">
+            <div class="d-flex justify-content-between align-items-start mb-2">
+                <span class="summary-label">Total Components</span>
+                <div class="summary-icon icon-teal">
+                    <i class="fa-solid fa-cubes"></i>
+                </div>
+            </div>
+            <div class="summary-value" id="cardTotalComponents">{{ summary.total_components }}</div>
+            <div class="summary-subtext">Active pipeline stages</div>
+        </div>
+    </div>
+
+    <!-- Card 4: Changes Requiring Review -->
+    <div class="col-6 col-lg-3">
+        <div class="summary-card">
+            <div class="d-flex justify-content-between align-items-start mb-2">
+                <span class="summary-label">Changes Requiring Review</span>
+                <div class="summary-icon icon-amber">
+                    <i class="fa-solid fa-clock-rotate-left"></i>
+                </div>
+            </div>
+            <div class="summary-value text-amber" id="cardPendingChanges">{{ summary.changes_requiring_review }}</div>
+            <div class="summary-subtext">Pending engineer review</div>
+        </div>
+    </div>
+</div>
+
+<!-- Main Action Buttons -->
+<div class="row g-3 mb-4">
+    <div class="col-6 col-md-3">
+        <a href="/datasets" class="action-card text-decoration-none">
+            <div class="action-icon bg-blue-subtle text-primary">
+                <i class="fa-solid fa-cloud-arrow-up"></i>
+            </div>
+            <div>
+                <div class="action-title">Upload Dataset</div>
+                <div class="action-desc">Add and profile a new dataset</div>
+            </div>
+        </a>
+    </div>
+    <div class="col-6 col-md-3">
+        <a href="/pipelines?mode=create" class="action-card text-decoration-none">
+            <div class="action-icon bg-purple-subtle text-purple">
+                <i class="fa-solid fa-plus"></i>
+            </div>
+            <div>
+                <div class="action-title">Create Pipeline</div>
+                <div class="action-desc">From scratch or auto-template</div>
+            </div>
+        </a>
+    </div>
+    <div class="col-6 col-md-3">
+        <a href="/pipelines?mode=compare" class="action-card text-decoration-none">
+            <div class="action-icon bg-teal-subtle text-teal">
+                <i class="fa-solid fa-code-compare"></i>
+            </div>
+            <div>
+                <div class="action-title">Compare Pipelines</div>
+                <div class="action-desc">Before &amp; after version diff</div>
+            </div>
+        </a>
+    </div>
+    <div class="col-6 col-md-3">
+        <a href="/impact" class="action-card text-decoration-none">
+            <div class="action-icon bg-rose-subtle text-danger">
+                <i class="fa-solid fa-bullseye"></i>
+            </div>
+            <div>
+                <div class="action-title">Analyze Impact</div>
+                <div class="action-desc">Assess downstream effects</div>
+            </div>
+        </a>
+    </div>
+</div>
+
+<!-- Recent Changes Section -->
+<div class="card content-card mb-4">
+    <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
+        <div>
+            <h5 class="fw-bold mb-0 text-dark">
+                <i class="fa-solid fa-clock-rotate-left text-primary me-2"></i> Recent Changes
+            </h5>
+            <small class="text-muted">Recorded component modifications and their review status</small>
+        </div>
+        <a href="/history" class="btn btn-sm btn-outline-secondary">
+            View All History <i class="fa-solid fa-arrow-right ms-1"></i>
+        </a>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 custom-light-table">
+            <thead>
+                <tr>
+                    <th style="width: 22%;">Component Name</th>
+                    <th style="width: 22%;">Pipeline Name</th>
+                    <th style="width: 18%;">Change Type</th>
+                    <th style="width: 16%;">Change Date</th>
+                    <th style="width: 12%;">Review Status</th>
+                    <th style="width: 10%;" class="text-end">Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% if summary.recent_changes and summary.recent_changes|length > 0 %}
+                    {% for ch in summary.recent_changes %}
+                    <tr>
+                        <td>
+                            <div class="fw-bold text-dark">{{ ch.component_name }}</div>
+                            {% if ch.change_description %}
+                            <div class="text-muted small text-truncate" style="max-width: 220px;" title="{{ ch.change_description }}">{{ ch.change_description }}</div>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <span class="badge bg-light text-dark border">{{ ch.pipeline_name }}</span>
+                        </td>
+                        <td>
+                            <span class="badge-change-type">{{ ch.change_type }}</span>
+                        </td>
+                        <td class="text-muted small">
+                            {{ ch.created_at[:16] if ch.created_at else 'Just now' }}
+                        </td>
+                        <td>
+                            {% if ch.review_status == 'Reviewed' or ch.review_status == 'Approved' %}
+                                <span class="badge bg-success-subtle text-success border border-success-subtle">
+                                    <i class="fa-solid fa-check me-1"></i> Reviewed
+                                </span>
+                            {% elif ch.review_status == 'Requires Review' %}
+                                <span class="badge bg-warning-subtle text-warning border border-warning-subtle">
+                                    <i class="fa-solid fa-clock me-1"></i> Requires Review
+                                </span>
+                            {% else %}
+                                <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle">
+                                    {{ ch.review_status }}
+                                </span>
+                            {% endif %}
+                        </td>
+                        <td class="text-end">
+                            <a href="/impact?comp_id={{ ch.component_id }}&pipe_id={{ ch.pipeline_id }}" class="btn btn-sm btn-outline-primary" title="View Impact Analysis">
+                                <i class="fa-solid fa-chart-line me-1"></i> Impact
+                            </a>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                {% else %}
+                    <tr>
+                        <td colspan="6" class="text-center py-5 text-muted">
+                            <i class="fa-solid fa-inbox fa-2x mb-2 d-block text-secondary"></i>
+                            <div>No recent changes recorded yet.</div>
+                            <div class="small mt-1">Changes recorded via the Impact Analysis page will appear here.</div>
+                        </td>
+                    </tr>
+                {% endif %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,175 @@
+{% extends "base.html" %}
+
+{% block title %}Change History &amp; Audit Log | AI Data Lineage{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-4 pb-2 border-bottom">
+    <div>
+        <h2 class="fw-bold mb-1 text-dark">
+            <i class="fa-solid fa-clock-rotate-left text-primary me-2"></i> Component Change History
+        </h2>
+        <p class="text-muted mb-0 small">
+            Audit trail of all recorded pipeline modifications, schema alterations, and engineer review sign-offs.
+        </p>
+    </div>
+    <div class="d-flex align-items-center gap-2 mt-2 mt-md-0">
+        <a href="/impact" class="btn btn-primary-gradient btn-sm">
+            <i class="fa-solid fa-plus me-1"></i> Record New Change
+        </a>
+    </div>
+</div>
+
+<!-- Search & Filter Controls -->
+<div class="card content-card p-3 mb-4">
+    <div class="row g-3 align-items-center">
+        <div class="col-md-5">
+            <div class="input-group">
+                <span class="input-group-text bg-light border text-muted">
+                    <i class="fa-solid fa-magnifying-glass"></i>
+                </span>
+                <input type="text" id="searchHistory" class="form-control form-control-custom" placeholder="Search by component, pipeline, description..." onkeyup="filterHistoryTable()">
+            </div>
+        </div>
+        <div class="col-md-4">
+            <select id="filterHistoryPipeline" class="form-select form-select-custom" onchange="filterHistoryTable()">
+                <option value="">All Pipelines</option>
+                {% for pipe in pipelines %}
+                <option value="{{ pipe.pipeline_name }}">{{ pipe.pipeline_name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-md-3">
+            <select id="filterHistoryStatus" class="form-select form-select-custom" onchange="filterHistoryTable()">
+                <option value="">All Review Statuses</option>
+                <option value="Requires Review">Requires Review</option>
+                <option value="Reviewed">Reviewed</option>
+                <option value="Applied">Applied</option>
+            </select>
+        </div>
+    </div>
+</div>
+
+<!-- History Log Table -->
+<div class="card content-card mb-4">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 custom-light-table" id="historyTable">
+            <thead>
+                <tr>
+                    <th style="width: 80px;">ID</th>
+                    <th style="width: 20%;">Component</th>
+                    <th style="width: 18%;">Pipeline</th>
+                    <th style="width: 18%;">Change Type</th>
+                    <th style="width: 14%;">Timestamp</th>
+                    <th style="width: 12%;">Review Status</th>
+                    <th style="width: 18%;" class="text-end">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% if changes and changes|length > 0 %}
+                    {% for ch in changes %}
+                    <tr class="history-row" data-component="{{ ch.component_name|lower }}" data-pipeline="{{ ch.pipeline_name|lower }}" data-status="{{ ch.review_status }}" data-desc="{{ ch.change_description|lower }}">
+                        <td class="text-muted font-mono small">#{{ ch.change_id }}</td>
+                        <td>
+                            <div class="fw-bold text-dark">{{ ch.component_name }}</div>
+                            {% if ch.change_description %}
+                            <div class="text-muted small text-truncate" style="max-width: 220px;" title="{{ ch.change_description }}">{{ ch.change_description }}</div>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <span class="badge bg-light text-dark border">{{ ch.pipeline_name }}</span>
+                        </td>
+                        <td>
+                            <span class="badge-change-type">{{ ch.change_type }}</span>
+                        </td>
+                        <td class="text-muted small">
+                            {{ ch.created_at[:16] if ch.created_at else 'Recent' }}
+                        </td>
+                        <td>
+                            {% if ch.review_status == 'Reviewed' or ch.review_status == 'Approved' %}
+                                <span class="badge bg-success-subtle text-success border border-success-subtle">
+                                    <i class="fa-solid fa-check me-1"></i> Reviewed
+                                </span>
+                            {% elif ch.review_status == 'Requires Review' %}
+                                <span class="badge bg-warning-subtle text-warning border border-warning-subtle">
+                                    <i class="fa-solid fa-clock me-1"></i> Requires Review
+                                </span>
+                            {% else %}
+                                <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle">
+                                    {{ ch.review_status }}
+                                </span>
+                            {% endif %}
+                        </td>
+                        <td class="text-end">
+                            <div class="btn-group btn-group-sm">
+                                <a href="/impact?comp_id={{ ch.component_id }}&pipe_id={{ ch.pipeline_id }}" class="btn btn-outline-primary" title="View Impact Report">
+                                    <i class="fa-solid fa-chart-line me-1"></i> Impact
+                                </a>
+                                {% if ch.review_status == 'Requires Review' %}
+                                <button class="btn btn-outline-success" onclick="markChangeReviewed({{ ch.change_id }})" title="Sign off / mark reviewed">
+                                    <i class="fa-solid fa-check"></i>
+                                </button>
+                                {% endif %}
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                {% else %}
+                    <tr>
+                        <td colspan="7" class="text-center py-5 text-muted">
+                            <i class="fa-solid fa-clock-rotate-left fa-2x mb-2 d-block text-secondary"></i>
+                            <div>No component changes recorded yet.</div>
+                            <div class="small mt-1">When any pipeline component is changed, record it in the Impact &amp; Advisor tab to see it logged here.</div>
+                        </td>
+                    </tr>
+                {% endif %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function filterHistoryTable() {
+    const search = document.getElementById('searchHistory').value.toLowerCase();
+    const pipe = document.getElementById('filterHistoryPipeline').value.toLowerCase();
+    const status = document.getElementById('filterHistoryStatus').value;
+
+    const rows = document.querySelectorAll('.history-row');
+    rows.forEach(r => {
+        const comp = r.getAttribute('data-component') || '';
+        const rPipe = r.getAttribute('data-pipeline') || '';
+        const rStatus = r.getAttribute('data-status') || '';
+        const desc = r.getAttribute('data-desc') || '';
+
+        const matchSearch = !search || comp.includes(search) || rPipe.includes(search) || desc.includes(search);
+        const matchPipe = !pipe || rPipe === pipe;
+        const matchStatus = !status || rStatus === status;
+
+        if (matchSearch && matchPipe && matchStatus) {
+            r.style.display = '';
+        } else {
+            r.style.display = 'none';
+        }
+    });
+}
+
+function markChangeReviewed(changeId) {
+    fetch(`/api/changes/${changeId}/review`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ review_status: 'Reviewed' })
+    })
+    .then(r => r.json())
+    .then(res => {
+        if (res.status === 'success') {
+            showToast('Change marked as Reviewed.', 'success');
+            setTimeout(() => window.location.reload(), 600);
+        } else {
+            showToast(res.message || 'Error updating status', 'danger');
+        }
+    })
+    .catch(err => showToast(err.message, 'danger'));
+}
+</script>
+{% endblock %}
